@@ -1,0 +1,4 @@
+AUTO TOQUE - como sacar el APK
+1. Sube TODO este contenido a un repositorio nuevo de GitHub (incluida la carpeta oculta .github).
+2. Actions > "Build APK" > Run workflow. Descarga el artefacto "AUTO-TOQUE-apk" (3-8 min).
+3. Instala app-debug.apk, abre la app y pulsa "Activar servicio de accesibilidad".
