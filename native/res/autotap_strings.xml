@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="autotap_desc">Permite a AUTO TOQUE realizar toques y deslizamientos en pantalla y detectar imágenes para automatizarlos. Todo ocurre localmente en tu teléfono.</string>
+</resources>
