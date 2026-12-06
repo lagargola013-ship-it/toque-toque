@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
@@ -20,6 +21,7 @@ import java.io.FileOutputStream;
 @CapacitorPlugin(name = "AutoTap")
 public class AutoTapPlugin extends Plugin {
     static AutoTapPlugin inst;
+    static final Object LOCK = new Object();
 
     @Override
     public void load() { inst = this; }
@@ -51,6 +53,19 @@ public class AutoTapPlugin extends Plugin {
             getContext().startActivity(i);
         }
         c.resolve();
+    }
+
+    @PluginMethod
+    public void takeRecordings(PluginCall c) {
+        SharedPreferences sp = getContext().getSharedPreferences("autotap", Context.MODE_PRIVATE);
+        String q;
+        synchronized (LOCK) {
+            q = sp.getString("recs", "[]");
+            sp.edit().remove("recs").apply();
+        }
+        JSObject o = new JSObject();
+        o.put("items", q);
+        c.resolve(o);
     }
 
     @PluginMethod

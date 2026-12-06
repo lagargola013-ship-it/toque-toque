@@ -3,6 +3,7 @@ package com.gargolayt.autotap;
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -82,6 +83,7 @@ public class AutoTapService extends AccessibilityService {
         WindowManager.LayoutParams p = new WindowManager.LayoutParams(w, h,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                 | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                 | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT);
@@ -196,7 +198,13 @@ public class AutoTapService extends AccessibilityService {
     }
 
     private void bringBarToFront() {
-        try { wm.removeView(bar); wm.addView(bar, barLp); } catch (Exception e) {}
+        ui.post(() -> {
+            try {
+                if (bar == null) return;
+                wm.removeViewImmediate(bar);
+                wm.addView(bar, barLp);
+            } catch (Exception e) {}
+        });
     }
 
     private void refreshButtons() {
@@ -257,7 +265,8 @@ public class AutoTapService extends AccessibilityService {
         for (WindowManager.LayoutParams p : mlp) pts.add(new int[]{p.x + s / 2, p.y + s / 2});
         String mode = c.optString("mode", "points");
         if (mode.equals("points") && pts.isEmpty()) { toast("Primero muestra los puntos desde la app"); return; }
-        if (mode.equals("macro") && c.optJSONArray("steps") == null) { toast("Selecciona una grabación"); return; }
+        if (mode.equals("macro") && (c.optJSONArray("steps") == null || c.optJSONArray("steps").length() == 0)) { toast("Primero graba o selecciona una grabación"); return; }
+        if (mode.equals("image") && (c.optJSONArray("targets") == null || c.optJSONArray("targets").length() == 0)) { toast("Sube y activa al menos una imagen"); return; }
         if (mode.equals("image") && Build.VERSION.SDK_INT < 30) { toast("Detección de imagen requiere Android 11+"); return; }
         running = true;
         for (int i = 0; i < markers.size(); i++) { setTouchable(markers.get(i), mlp.get(i), false); markers.get(i).setAlpha(0.45f); }
@@ -306,7 +315,7 @@ public class AutoTapService extends AccessibilityService {
                             tb = BitmapFactory.decodeFile(new File(new File(getFilesDir(), "tpl"), name + ".png").getPath());
                             if (tb != null) tpl.put(name, tb);
                         }
-                        if (tb == null) continue;
+                        if (tb == null) { toast("Falta la imagen " + name + ": vuelve a subirla"); continue; }
                         double[] m = match(shot, tb, t.optDouble("thr", 0.9));
                         if (m != null) { tap((float) m[0], (float) m[1], jit, 50); sleep(iv, jit); }
                     }
@@ -407,9 +416,21 @@ public class AutoTapService extends AccessibilityService {
         recView = null;
         for (View m : markers) m.setVisibility(View.VISIBLE);
         refreshButtons();
-        JSObject o = new JSObject();
-        o.put("steps", recSteps.toString());
-        AutoTapPlugin.emit("recorded", o);
+        if (recSteps.length() > 0) {
+            try {
+                SharedPreferences sp = getSharedPreferences("autotap", MODE_PRIVATE);
+                synchronized (AutoTapPlugin.LOCK) {
+                    JSONArray q = new JSONArray(sp.getString("recs", "[]"));
+                    q.put(recSteps.toString());
+                    JSONObject c = new JSONObject(config);
+                    c.put("mode", "macro");
+                    c.put("steps", recSteps);
+                    config = c.toString();
+                    sp.edit().putString("recs", q.toString()).putString("config", config).apply();
+                }
+            } catch (Exception e) {}
+            AutoTapPlugin.emit("recorded", new JSObject());
+        }
         toast("Grabados " + recSteps.length() + " pasos");
     }
 
