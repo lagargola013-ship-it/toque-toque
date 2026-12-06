@@ -99,7 +99,19 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Inter'
 </div>
 
 <script>
-const AT = (window.Capacitor && Capacitor.registerPlugin) ? Capacitor.registerPlugin('AutoTap') : null;
+function mkAT(){
+  const C = window.Capacitor;
+  if(!C) return null;
+  if(C.Plugins && C.Plugins.AutoTap) return C.Plugins.AutoTap;
+  if(C.registerPlugin){ try{ return C.registerPlugin('AutoTap'); }catch(e){} }
+  if(C.nativePromise){
+    return new Proxy({}, {get:(_,m)=> m==='addListener'
+      ? (ev,cb)=>C.addListener('AutoTap',ev,cb)
+      : (o)=>C.nativePromise('AutoTap',m,o||{})});
+  }
+  return null;
+}
+const AT = mkAT();
 const $ = s => document.querySelector(s);
 let S = {mode:'points',n:3,iv:200,loops:0,dur:0,jit:true,macros:[],sel:-1,tpls:[]};
 try{ Object.assign(S, JSON.parse(localStorage.getItem('at_state')||'{}')); }catch(e){}
@@ -180,7 +192,7 @@ $('#btnShow').onclick=async()=>{
   if(S.mode==='macro' && S.sel<0 && S.macros.length) S.sel=S.macros.length-1;
   push(); await AT.showOverlay({points:S.mode==='points'?S.n:0}); setTimeout(()=>AT.minimize(),400);
 };
-$('#btnRec').onclick=async()=>{ if(!await needSvc()) return; S.mode='macro'; save(); render(); await AT.showOverlay({points:0}); };
+$('#btnRec').onclick=async()=>{ if(!await needSvc()) return; S.mode='macro'; save(); render(); await AT.showOverlay({points:0}); setTimeout(()=>AT.minimize(),400); };
 $('#btnHide').onclick=()=>AT&&AT.hideOverlay();
 
 async function refreshStatus(){
@@ -191,17 +203,26 @@ async function refreshStatus(){
   $('#btnSvc').style.display=$('#svcHint').style.display = s.enabled?'none':'';
   $('#btnBat').style.display = (s.enabled && !s.battery) ? '' : 'none';
 }
+async function pull(){
+  if(!AT) return;
+  try{
+    const r = await AT.takeRecordings();
+    const items = JSON.parse(r.items || '[]');
+    items.forEach(str=>{
+      const steps = JSON.parse(str);
+      if(steps.length){ S.macros.push({name:'Grabación '+(S.macros.length+1),steps}); S.sel=S.macros.length-1; S.mode='macro'; }
+    });
+    if(items.length){ save(); render(); }
+  }catch(e){}
+}
 if(AT){
-  AT.addListener('recorded',e=>{
-    let steps=[]; try{steps=JSON.parse(e.steps);}catch(x){}
-    if(!steps.length) return;
-    S.macros.push({name:'Grabación '+(S.macros.length+1),steps}); S.sel=S.macros.length-1; S.mode='macro'; save(); render();
-  });
+  AT.addListener('recorded', pull);
   AT.addListener('state',e=>{ $('#live').textContent = e.running?'▶ Ejecutando…':(e.recording?'⏺ Grabando…':''); });
   AT.addListener('progress',e=>{ $('#live').textContent='▶ Ciclos completados: '+e.cycles; });
-  setInterval(refreshStatus,1500);
+  setInterval(()=>{ refreshStatus(); pull(); },1500);
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ refreshStatus(); pull(); } });
 }
-refreshStatus(); render(); push();
+refreshStatus(); render(); push(); pull();
 </script>
 </body>
 </html>
